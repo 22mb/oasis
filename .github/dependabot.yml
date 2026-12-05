@@ -42,6 +42,10 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      # Packages that only work when their versions match.
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
   - package-ecosystem: npm
     directory: /site
     schedule:
