@@ -14,7 +14,7 @@
     "check:browser": "node node_modules/typescript/bin/tsc -p tsconfig.browser.json"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "@vitest/browser-playwright": "5.1.2",
     "playwright": "1.65.1",
     "typescript": "7.0.2",
