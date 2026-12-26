@@ -51,7 +51,9 @@ fn emit(api: &ir::Api, lang: Lang) -> Result<String, Error> {
 pub fn load(source: &str) -> Result<serde_json::Value, Error> {
     // A byte order mark is not part of the document.
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let yaml = || serde_saphyr::from_str_with_options(source, yaml_options(source));
+    let yaml = || {
+        serde_saphyr::from_str_with_options(source, yaml_options(source)).map(|Yaml(value)| value)
+    };
     if !source.trim_start().starts_with('{') {
         return yaml().map_err(yaml_error);
     }
@@ -60,15 +62,79 @@ pub fn load(source: &str) -> Result<serde_json::Value, Error> {
     serde_json::from_str(source).or_else(|e| yaml().map_err(|_| json_error(e)))
 }
 
+/// A JSON value read from YAML. An integer that does not fit in 64 bits becomes
+/// the nearest float, as it does in a JSON document; reading into
+/// [`serde_json::Value`] directly rejects it.
+struct Yaml(serde_json::Value);
+
+impl<'de> serde::Deserialize<'de> for Yaml {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Yaml, D::Error> {
+        use serde::de::{MapAccess, SeqAccess, Visitor};
+        use serde_json::{Map, Number, Value};
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = Yaml;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("any value")
+            }
+            fn visit_bool<E>(self, v: bool) -> Result<Yaml, E> {
+                Ok(Yaml(v.into()))
+            }
+            fn visit_i64<E>(self, v: i64) -> Result<Yaml, E> {
+                Ok(Yaml(v.into()))
+            }
+            fn visit_u64<E>(self, v: u64) -> Result<Yaml, E> {
+                Ok(Yaml(v.into()))
+            }
+            fn visit_i128<E>(self, v: i128) -> Result<Yaml, E> {
+                let number = Number::from_i128(v).map(Value::Number);
+                Ok(Yaml(number.unwrap_or_else(|| (v as f64).into())))
+            }
+            fn visit_u128<E>(self, v: u128) -> Result<Yaml, E> {
+                let number = Number::from_u128(v).map(Value::Number);
+                Ok(Yaml(number.unwrap_or_else(|| (v as f64).into())))
+            }
+            fn visit_f64<E>(self, v: f64) -> Result<Yaml, E> {
+                Ok(Yaml(v.into()))
+            }
+            fn visit_str<E>(self, v: &str) -> Result<Yaml, E> {
+                Ok(Yaml(v.into()))
+            }
+            fn visit_string<E>(self, v: String) -> Result<Yaml, E> {
+                Ok(Yaml(v.into()))
+            }
+            fn visit_unit<E>(self) -> Result<Yaml, E> {
+                Ok(Yaml(Value::Null))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut s: A) -> Result<Yaml, A::Error> {
+                let mut items = Vec::new();
+                while let Some(Yaml(item)) = s.next_element()? {
+                    items.push(item);
+                }
+                Ok(Yaml(items.into()))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<Yaml, A::Error> {
+                let mut entries = Map::new();
+                while let Some((key, Yaml(value))) = m.next_entry()? {
+                    entries.insert(key, value);
+                }
+                Ok(Yaml(entries.into()))
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
 /// Uses YAML 1.2 booleans only (`yes`/`no`/`on`/`off`/`y`/`n` stay strings),
-/// keeps scalars with underscores such as `16_9` as strings the way YAML 1.2
-/// does, and scales node and event budgets with the input so large documents
+/// keeps scalars that are not YAML 1.2 numbers, such as `16_9` and `0XFF`, as
+/// strings, and scales node and event budgets with the input so large documents
 /// load. Alias expansion keeps its default limits.
 pub(crate) fn yaml_options(source: &str) -> serde_saphyr::Options {
     let defaults = serde_saphyr::Budget::default();
     serde_saphyr::options! {
         strict_booleans: true,
-        underscored_numbers_as_strings: true,
+        allow_numeric_underscores: false,
+        lowercase_radix_prefixes_only: true,
         budget: serde_saphyr::budget! {
             max_nodes: defaults.max_nodes.max(source.len()),
             max_events: defaults.max_events.max(source.len()),
@@ -265,6 +331,25 @@ mod tests {
     fn yaml_keeps_underscored_numbers_as_strings() {
         let v = load("a: [16_9, 1_000, 0xFF_FF, 169]\n").unwrap();
         assert_eq!(v["a"], serde_json::json!(["16_9", "1_000", "0xFF_FF", 169]));
+    }
+
+    #[test]
+    fn yaml_keeps_uppercase_radix_prefixes_as_strings() {
+        let v = load("a: [0XFF, 0O17, 0xFF, 0o17]\n").unwrap();
+        assert_eq!(v["a"], serde_json::json!(["0XFF", "0O17", 255, 15]));
+    }
+
+    #[test]
+    fn integers_beyond_64_bits_become_floats() {
+        // JavaScript tools write the int64 and uint64 limits this way.
+        let json = "{\"a\": [-9223372036854776000, 18446744073709552000]}";
+        let yaml = "a: [-9223372036854776000, 18446744073709552000]\n";
+        let want = serde_json::json!([-9223372036854775808.0, 18446744073709551616.0]);
+        assert_eq!(load(json).unwrap()["a"], want);
+        assert_eq!(load(yaml).unwrap()["a"], want);
+        // The limits themselves stay exact.
+        let v = load("a: [-9223372036854775808, 18446744073709551615]\n").unwrap();
+        assert_eq!(v["a"], serde_json::json!([i64::MIN, u64::MAX]));
     }
 
     #[test]

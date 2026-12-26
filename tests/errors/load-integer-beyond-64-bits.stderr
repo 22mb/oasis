@@ -1,0 +1,1 @@
+error: load-integer-beyond-64-bits.yaml:9:13: components.schemas.A: `type` must be a string or array

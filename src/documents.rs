@@ -555,6 +555,12 @@ impl<'de> serde::Deserialize<'de> for Spans {
             fn visit_u64<E>(self, _: u64) -> Result<Spans, E> {
                 Ok(Spans::Scalar)
             }
+            fn visit_i128<E>(self, _: i128) -> Result<Spans, E> {
+                Ok(Spans::Scalar)
+            }
+            fn visit_u128<E>(self, _: u128) -> Result<Spans, E> {
+                Ok(Spans::Scalar)
+            }
             fn visit_f64<E>(self, _: f64) -> Result<Spans, E> {
                 Ok(Spans::Scalar)
             }
