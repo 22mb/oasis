@@ -1,0 +1,9 @@
+openapi: 3.1.0
+info: { title: t, version: 1.0.0 }
+paths: {}
+components:
+  schemas:
+    A:
+      minimum: -9223372036854776000
+      maximum: 18446744073709552000
+      type: 1
