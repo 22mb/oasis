@@ -12,8 +12,8 @@
     "preview": "rspress preview"
   },
   "devDependencies": {
-    "@rspress/core": "2.1.6",
-    "@rspress/plugin-twoslash": "2.1.6",
+    "@rspress/core": "2.2.0",
+    "@rspress/plugin-twoslash": "2.2.0",
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "react": "19.3.1",
