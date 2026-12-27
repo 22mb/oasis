@@ -15,7 +15,7 @@
     "@rspress/core": "2.2.0",
     "@rspress/plugin-twoslash": "2.2.0",
     "@types/node": "26.6.12",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "shiki": "4.6.1",
